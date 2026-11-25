@@ -84,7 +84,7 @@ def plot_reduction_curve(average_df, metric, baseline_name, title, save_path):
 
     # reverse the x-axis so it reads left to right as questions are removed
     plt.xlim(x.max() + 1, 0.5)
-    plt.xticks([50, 40, 30, 10, 5, 1])
+    plt.xticks([50, 40, 30, 20, 10, 5, 1])
 
     plt.title(title)
     plt.xlabel('Number of Questions')
@@ -132,4 +132,79 @@ def plot_question_frequency(all_df, baseline_columns, baseline_name, n_kept, tit
 
     plt.savefig(save_path, dpi=300)
     plt.close()
-    
+
+def plot_top10_vs_aq10(final_df, metric, title, save_path):
+    # the three question sets, in the order we want the bars to appear
+    sets = ['Official AQ-10', 'Top 10 by Frequency', 'All 50']
+    colors = {'Official AQ-10': 'tab:gray',
+            'Top 10 by Frequency': 'tab:blue',
+            'All 50': 'tab:pink'}
+    labels = {'Official AQ-10': 'Official AQ-10',
+              'Top 10 by Frequency': 'Our top 10',
+              'All 50': 'All 50 questions'}
+    # order models from best to worst with our top 10
+    top10 = final_df[final_df['Questions'] == 'Top 10 by Frequency']
+    models = list(top10.sort_values(by=f'{metric} Mean', ascending=False)['Model'])
+
+    x = np.arange(len(models))
+    width = 0.25
+
+    plt.figure(figsize=(9, 4.5))
+
+    for i, set_name in enumerate(sets):
+        # this question set's rows in the same model order
+        rows = final_df[final_df['Questions'] == set_name].set_index('Model').loc[models]
+
+        # shift each set left, center, or right within the group
+        bars = plt.bar(x + (i - 1) * width, rows[f'{metric} Mean'], width,
+                       yerr=rows[f'{metric} Std'], capsize=3,
+                       color=colors[set_name], label=labels[set_name])
+
+        # write the score above bars
+        for bar, value, spread in zip(bars, rows[f'{metric} Mean'], rows[f'{metric} Std']):
+            plt.text(bar.get_x() + bar.get_width() / 2, value + spread + 0.01,
+                    f'{value:.2f}', ha='center', va='bottom', fontsize=7)
+
+    plt.xticks(x, models)
+    plt.ylim(0, 1.15)
+    plt.ylabel(f'Test {metric} (mean of 25 splits)')
+    plt.title(title)
+    plt.legend(loc='upper center', ncol=3, frameon=False)
+    plt.grid(axis='y', color='lightgray', linewidth=0.5)
+    plt.gca().set_axisbelow(True)
+    plt.tight_layout()
+    plt.savefig(save_path, dpi=300)
+    plt.close()
+
+def plot_precision_at_recall(recall_df, target_recall, title, save_path):
+    # our sets 
+    ours = recall_df[recall_df['Question Set'].str.startswith('Our Top')]
+    aq10 = recall_df[recall_df['Question Set'] == 'Official AQ-10']['Precision Mean'].iloc[0]
+    all50 = recall_df[recall_df['Question Set'] == 'All 50']['Precision Mean'].iloc[0]
+
+    plt.figure(figsize=(9, 4.5))
+
+    #our question sets with errors for the spread across splits
+    plt.errorbar(ours['Number of Questions'], ours['Precision Mean'], yerr=ours['Precision Std'], 
+                     color='tab:blue', marker='o', linewidth=2, capsize=3, label='Our Top Questions')
+    # write precision above each point
+    for n, value, spread in zip(ours['Number of Questions'], ours['Precision Mean'], ours['Precision Std']):
+        plt.text(n, value + spread + 0.01, f'{value:.2f}',
+                  ha='center', va='bottom', fontsize=7, color='tab:blue')
+
+    # horizontal reference lines for all 50 and the official AQ-10
+    plt.axhline(y=aq10, color='tab:gray', linestyle='--', linewidth=1.5, label=f'Official AQ-10 ({aq10:.2f})')
+    plt.axhline(y=all50, color='tab:pink', linestyle=':', linewidth=2, label=f'All 50 questions ({all50:.2f})')
+
+    plt.xlim(10.5, 0.5)
+    plt.ylim(0.4,1.0)
+    plt.xticks(range(10, 0, -1))
+    plt.xlabel('Number of our questions used')
+    plt.ylabel(f'Test precision at {target_recall:.0%} recall')
+    plt.title(title)
+    plt.grid(axis='y', color='lightgray', linewidth=0.5)
+    plt.tight_layout()
+    plt.legend(loc='lower left', frameon=False, fontsize=7)
+
+    plt.savefig(save_path, dpi=300)
+    plt.close()
